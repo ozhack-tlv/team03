@@ -27,9 +27,15 @@ export default function ReelFeed({
   const [pickerOpen, setPickerOpen] = useState(false);
   // Browsers only allow sound after the user has touched the page once.
   const [unlocked, setUnlocked] = useState(false);
-  useEffect(() => {
-    if (navigator.userActivation?.hasBeenActive) setUnlocked(true);
-  }, []);
+  // The start tap must also "warm up" the browser voice: phones only allow speech that begins inside a tap.
+  const unlock = () => {
+    if ("speechSynthesis" in window) {
+      const warmUp = new SpeechSynthesisUtterance(" ");
+      warmUp.volume = 0;
+      window.speechSynthesis.speak(warmUp);
+    }
+    setUnlocked(true);
+  };
   const [saveState, setSaveState] = useState<"saved" | "changed" | "saving">("saved");
   const [voiceOn, setVoiceOn] = useState(true);
   // "eleven:<voice id>" = human-sounding ElevenLabs voice, "system" = the browser's robotic voice
@@ -45,7 +51,7 @@ export default function ReelFeed({
       const key = `${elevenVoice}:${i}`;
       if (i >= parts.length || audios[key]) continue;
       setAudios((prev) => ({ ...prev, [key]: { status: "loading" } }));
-      fetch(`/api/tts?reel=${reelId}&part=${i}&voice=${elevenVoice}`)
+      fetch(`/api/tts?reel=${reelId}&part=${i}&voice=${elevenVoice}`, { signal: AbortSignal.timeout(70_000) })
         .then(async (r) => {
           if (r.ok) return r.json();
           const body = await r.json().catch(() => ({}));
@@ -58,14 +64,26 @@ export default function ReelFeed({
   const [styleIdx, setStyleIdx] = useState(0);
   const [voiceUri, setVoiceUri] = useState("");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voicesChecked, setVoicesChecked] = useState(false);
+  // Why the browser voice might stay silent on this device (shown on the reel)
+  const systemIssue =
+    typeof window !== "undefined" && !("speechSynthesis" in window)
+      ? "הדפדפן הזה לא תומך בקול מערכת"
+      : voicesChecked && voices.length === 0
+        ? "במכשיר הזה אין קולות מערכת"
+        : voicesChecked && !voices.some((v) => v.lang.startsWith("he"))
+          ? "במכשיר הזה אין קול מערכת בעברית"
+          : null;
   const sections = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
     if (!("speechSynthesis" in window)) return;
     const load = () => setVoices([...window.speechSynthesis.getVoices()].sort((a, b) => score(b) - score(a)));
     load();
+    const checked = setTimeout(() => setVoicesChecked(true), 2000); // some browsers never report any voice
     window.speechSynthesis.addEventListener("voiceschanged", load);
     return () => {
+      clearTimeout(checked);
       window.speechSynthesis.removeEventListener("voiceschanged", load);
       window.speechSynthesis.cancel();
     };
@@ -100,7 +118,7 @@ export default function ReelFeed({
       >
         {!unlocked && (
           <button
-            onClick={() => setUnlocked(true)}
+            onClick={unlock}
             className="fixed inset-0 z-40 flex items-center justify-center bg-ink/80"
           >
             <span className="rounded-2xl border border-mint px-8 py-6 text-2xl font-bold text-mint">
@@ -122,6 +140,7 @@ export default function ReelFeed({
               scenes={part.scenes}
               active={active === i}
               unlocked={unlocked}
+              systemIssue={systemIssue}
               bg={bgs[i]}
               voiceOn={voiceOn}
               styleIdx={styleIdx}

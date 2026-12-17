@@ -35,6 +35,7 @@ export default function ReelPlayer({
   voice,
   elevenMode,
   audio,
+  systemIssue,
   onFinished,
 }: {
   title: string;
@@ -47,6 +48,7 @@ export default function ReelPlayer({
   voice?: SpeechSynthesisVoice;
   elevenMode: boolean; // narrate with ElevenLabs (otherwise the browser voice)
   audio?: AudioState;
+  systemIssue: string | null; // why the browser voice may be silent
   onFinished: () => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -212,6 +214,12 @@ export default function ReelPlayer({
       {active && elevenMode && voiceOn && audio?.status === "failed" && (
         <p className="absolute inset-x-3 bottom-16 rounded bg-black/60 p-2 text-center text-xs font-bold text-white">
           ⚠️ הקול האנושי לא זמין כרגע{audio.reason === "no_key" ? " (חסר מפתח ElevenLabs בשרת)" : ""}, משתמשים בקול המערכת
+        </p>
+      )}
+
+      {active && mode === "system" && systemIssue && (
+        <p className="absolute inset-x-3 bottom-24 rounded bg-black/60 p-2 text-center text-xs font-bold text-white">
+          🔇 {systemIssue}, לכן אין קול. אפשר לנסות בדפדפן אחר (Chrome או Edge).
         </p>
       )}
 
