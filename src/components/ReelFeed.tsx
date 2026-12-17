@@ -46,9 +46,13 @@ export default function ReelFeed({
       if (i >= parts.length || audios[key]) continue;
       setAudios((prev) => ({ ...prev, [key]: { status: "loading" } }));
       fetch(`/api/tts?reel=${reelId}&part=${i}&voice=${elevenVoice}`)
-        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+        .then(async (r) => {
+          if (r.ok) return r.json();
+          const body = await r.json().catch(() => ({}));
+          throw new Error(body.error ?? String(r.status));
+        })
         .then((data) => setAudios((prev) => ({ ...prev, [key]: { status: "ready", ...data } })))
-        .catch(() => setAudios((prev) => ({ ...prev, [key]: { status: "failed" } })));
+        .catch((e: Error) => setAudios((prev) => ({ ...prev, [key]: { status: "failed", reason: e.message } })));
     }
   }, [active, elevenMode, elevenVoice, voiceOn, audios, parts.length, reelId]);
   const [styleIdx, setStyleIdx] = useState(0);

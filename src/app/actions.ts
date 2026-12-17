@@ -4,28 +4,50 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { sql } from "@/lib/db";
-import { makeParts, type Topic } from "@/lib/reel";
+import { makeParts } from "@/lib/reel";
 import { getPartAudio } from "@/lib/tts";
 import { DEFAULT_VOICE } from "@/lib/voices";
+import { findMaterial } from "@/lib/wiki";
 
-// Server action: turns the pasted topics into a scrolling feed of reels and opens it.
-export async function createReel(formData: FormData) {
+export type CreateState = { error: string } | null;
+
+// Server action: takes topics (with or without the students' own material), looks up material
+// for the topics that have none, and turns everything into a scrolling feed of reels.
+export async function createReel(_prev: CreateState, formData: FormData): Promise<CreateState> {
   const titles = formData.getAll("title").map(String);
   const materials = formData.getAll("material").map(String);
-  const topics: Topic[] = titles
+  const topics = titles
     .map((t, i) => ({ title: t.trim().slice(0, 80), material: (materials[i] ?? "").trim().slice(0, 6000) }))
-    .filter((t) => t.title && t.material)
+    .filter((t) => t.title)
     .slice(0, 6);
-  if (!topics.length) return;
+  if (!topics.length) return { error: "כתבו לפחות נושא אחד" };
 
-  const parts = topics.flatMap(makeParts);
-  const title = topics.length > 1 ? `${topics[0].title} ועוד ${topics.length - 1}` : topics[0].title;
-  const source = topics.map((t) => `${t.title}\n${t.material}`).join("\n\n");
+  const sources: { title: string; url: string }[] = [];
+  const ready: { title: string; material: string }[] = [];
+  const lookups = await Promise.all(
+    topics.map((t) => (t.material ? null : findMaterial(t.title).catch(() => null))),
+  );
+  for (let i = 0; i < topics.length; i++) {
+    const t = topics[i];
+    if (t.material) {
+      ready.push({ title: t.title, material: t.material });
+    } else if (lookups[i]) {
+      ready.push({ title: t.title, material: lookups[i]!.text });
+      sources.push({ title: lookups[i]!.title, url: lookups[i]!.url });
+    } else {
+      return { error: `לא מצאנו חומר על "${t.title}". נסו ניסוח אחר, או הדביקו חומר בעצמכן.` };
+    }
+  }
+
+  const parts = ready.flatMap((t) => makeParts(t));
+  const title = ready.length > 1 ? `${ready[0].title} ועוד ${ready.length - 1}` : ready[0].title;
+  const source = ready.map((t) => `${t.title}\n${t.material}`).join("\n\n");
   const scenes = parts.flatMap((p) => p.scenes);
 
   const rows = await sql`
-    insert into reels (title, source_text, scenes, parts)
-    values (${title}, ${source.slice(0, 6000)}, ${JSON.stringify(scenes)}::jsonb, ${JSON.stringify(parts)}::jsonb)
+    insert into reels (title, source_text, scenes, parts, sources)
+    values (${title}, ${source.slice(0, 6000)}, ${JSON.stringify(scenes)}::jsonb, ${JSON.stringify(parts)}::jsonb,
+            ${JSON.stringify(sources)}::jsonb)
     returning id`;
   revalidatePath("/");
 
@@ -36,5 +58,5 @@ export async function createReel(formData: FormData) {
       await getPartAudio(reelId, i, DEFAULT_VOICE).catch(() => {});
     }
   });
-  redirect(`/reel/${rows[0].id}`);
+  redirect(`/reel/${reelId}`);
 }

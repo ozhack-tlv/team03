@@ -17,7 +17,7 @@ export default function Home() {
             <span className="cursor ms-2" aria-hidden />
           </h1>
           <p className="text-lg text-muted">
-            מדביקים את החומר, ואנחנו הופכים אותו לרילס קצר עם הקראה. בלי כוח, בלי זמן, בלי בלגן.
+            כותבים נושא, ואנחנו מחפשים עליו חומר והופכים אותו לרילסים עם הקראה. בלי כוח, בלי זמן, בלי בלגן.
           </p>
         </section>
 

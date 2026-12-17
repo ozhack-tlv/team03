@@ -1,44 +1,49 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import { createReel } from "@/app/actions";
 
-// The "paste your material" form. Several topics can be added; each becomes reels in one feed.
+// Write a topic and the site finds material and makes reels. Students can also paste their own material.
 export default function TopicsForm() {
   const [count, setCount] = useState(1);
+  const [state, action, pending] = useActionState(createReel, null);
   return (
-    <form action={createReel} className="flex flex-col gap-4 border border-line p-6">
+    <form action={action} className="flex flex-col gap-4 border border-line p-6">
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="flex flex-col gap-3 border-b border-line pb-4 last:border-b-0 last:pb-0">
-          <p className="font-mono text-sm text-mint">נושא {i + 1}</p>
           <label className="flex items-center gap-3 border-b border-line pb-3">
             <span dir="ltr" className="font-mono text-mint">&gt;</span>
             <input
               name="title"
               required={i === 0}
               maxLength={80}
-              placeholder="על מה המבחן? (למשל: מלחמת העולם הראשונה)"
+              placeholder={i === 0 ? "על מה המבחן? (למשל: המהפכה הצרפתית)" : "עוד נושא..."}
               className="w-full bg-transparent text-paper placeholder:text-dim focus:outline-none"
             />
           </label>
-          <label className="flex items-start gap-3">
-            <span dir="ltr" className="pt-0.5 font-mono text-mint">&gt;</span>
+          <details className="text-sm text-muted">
+            <summary className="cursor-pointer select-none hover:text-mint">
+              יש לכן חומר משלכן? הדביקו אותו (לא חובה, אחרת נחפש בעצמנו)
+            </summary>
             <textarea
               name="material"
-              required={i === 0}
               maxLength={6000}
-              rows={6}
-              placeholder="מדביקים כאן את חומר הלימוד. אפשר הרבה, נחלק לכמה רילסים לגלילה."
-              className="w-full resize-none bg-transparent text-paper placeholder:text-dim focus:outline-none"
+              rows={5}
+              placeholder="מדביקים כאן את חומר הלימוד..."
+              className="mt-3 w-full resize-none border border-line bg-transparent p-3 text-paper placeholder:text-dim focus:outline-none"
             />
-          </label>
+          </details>
         </div>
       ))}
+      {state?.error && <p className="font-mono text-sm text-ember">{state.error}</p>}
       <div className="flex flex-wrap gap-3">
-        <button className="w-fit border border-mint px-5 py-2 font-mono text-mint transition hover:bg-mint hover:text-ink">
-          ✨ צרו לי רילס
+        <button
+          disabled={pending}
+          className="w-fit border border-mint px-5 py-2 font-mono text-mint transition enabled:hover:bg-mint enabled:hover:text-ink disabled:opacity-60"
+        >
+          {pending ? "מחפשים חומר ויוצרים... ⏳" : "✨ צרו לי רילס"}
         </button>
-        {count < 6 && (
+        {count < 6 && !pending && (
           <button
             type="button"
             onClick={() => setCount((c) => c + 1)}

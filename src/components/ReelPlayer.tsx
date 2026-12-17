@@ -9,7 +9,7 @@ import BackgroundVideo from "./BackgroundVideo";
 // (synced to the voice), progress bars, tap zones, voice and background pickers.
 
 // State of the ElevenLabs narration of one reel part
-export type AudioState = { status: "loading" } | { status: "failed" } | ({ status: "ready" } & PartAudio);
+export type AudioState = { status: "loading" } | { status: "failed"; reason?: string } | ({ status: "ready" } & PartAudio);
 
 export const VOICE_STYLES = [
   { name: "רגיל", pitch: 1, rate: 1.05 },
@@ -208,6 +208,12 @@ export default function ReelPlayer({
           {word}
         </p>
       </div>
+
+      {active && elevenMode && voiceOn && audio?.status === "failed" && (
+        <p className="absolute inset-x-3 bottom-16 rounded bg-black/60 p-2 text-center text-xs font-bold text-white">
+          ⚠️ הקול האנושי לא זמין כרגע{audio.reason === "no_key" ? " (חסר מפתח ElevenLabs בשרת)" : ""}, משתמשים בקול המערכת
+        </p>
+      )}
 
       {active && mode === "wait" && (
         <p className="absolute inset-x-0 bottom-16 text-center text-sm font-bold text-white [text-shadow:0_2px_4px_#000]">
