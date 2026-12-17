@@ -3,8 +3,8 @@ import "./globals.css";
 
 // TODO(צוות): לשנות לשם האפליקציה ולתיאור שלה
 export const metadata: Metadata = {
-  title: "<OZ/> HACK",
-  description: "אפליקציה שנבנתה בהאקתון של מגמת מדעי המחשב, עמוס עוז",
+  title: "Study Reels",
+  description: "הופכים חומר לימוד לרילס קצר ומצחיק",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

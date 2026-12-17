@@ -1,0 +1,228 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Scene } from "@/lib/reel";
+import type { PartAudio } from "@/lib/tts";
+import BackgroundVideo from "./BackgroundVideo";
+
+// Vertical (9:16) reel: a runner-game background, one big word at a time
+// (synced to the voice), progress bars, tap zones, voice and background pickers.
+
+// State of the ElevenLabs narration of one reel part
+export type AudioState = { status: "loading" } | { status: "failed" } | ({ status: "ready" } & PartAudio);
+
+export const VOICE_STYLES = [
+  { name: "רגיל", pitch: 1, rate: 1.05 },
+  { name: "טיקטוק 📱", pitch: 1.35, rate: 1.3 },
+  { name: "צפצפן 🐿️", pitch: 2, rate: 1.25 },
+  { name: "עמוק 👹", pitch: 0.3, rate: 0.9 },
+  { name: "מהיר ⚡", pitch: 1.1, rate: 1.5 },
+  { name: "לחישה 🤫", pitch: 0.8, rate: 0.8 },
+];
+
+// Natural-sounding system voices (e.g. Microsoft "Natural" in Edge, Google voices in Chrome) first.
+export const isNatural = (v: SpeechSynthesisVoice) => /natural|online|neural|google/i.test(v.name);
+export const score = (v: SpeechSynthesisVoice) => (v.lang.startsWith("he") ? 100 : 0) + (isNatural(v) ? 20 : 0);
+
+export default function ReelPlayer({
+  title,
+  scenes,
+  active,
+  unlocked,
+  bg,
+  voiceOn,
+  styleIdx,
+  voice,
+  elevenMode,
+  audio,
+  onFinished,
+}: {
+  title: string;
+  scenes: Scene[];
+  active: boolean;
+  unlocked: boolean; // the user has touched the page, so the browser allows sound
+  bg: string;
+  voiceOn: boolean;
+  styleIdx: number;
+  voice?: SpeechSynthesisVoice;
+  elevenMode: boolean; // narrate with ElevenLabs (otherwise the browser voice)
+  audio?: AudioState;
+  onFinished: () => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const [wordIdx, setWordIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const finished = useRef(onFinished);
+  finished.current = onFinished;
+
+  const audioEl = useRef<HTMLAudioElement | null>(null);
+
+  const scene = scenes[index];
+  const playing = active && unlocked && !paused;
+
+  // Who narrates: ElevenLabs audio, the browser voice, nobody (silent), or we are still waiting for the audio.
+  const mode: "eleven" | "system" | "silent" | "wait" = !voiceOn
+    ? "silent"
+    : !elevenMode || audio?.status === "failed"
+      ? "system"
+      : audio?.status === "ready"
+        ? "eleven"
+        : "wait";
+  const ready = audio?.status === "ready" ? audio : null;
+
+  // The words shown on screen: from the ElevenLabs timings when available, else split from the text.
+  const timedWords = mode === "eleven" ? ready?.scenes[index]?.words : undefined;
+  const words = useMemo(
+    () => (timedWords ? timedWords.map((x) => x.w) : scene.text.split(/\s+/).filter(Boolean)),
+    [timedWords, scene.text],
+  );
+
+  // When the reel scrolls out of view it rewinds, so it starts from the beginning next time.
+  useEffect(() => {
+    if (!active) {
+      setIndex(0);
+      setPaused(false);
+      if (audioEl.current) audioEl.current.currentTime = 0;
+    }
+  }, [active]);
+
+  useEffect(() => {
+    const clear = () => {
+      timers.current.forEach(clearTimeout);
+      timers.current = [];
+    };
+    clear();
+    if (!playing || mode === "eleven" || mode === "wait") return;
+    setWordIdx(0);
+
+    const style = VOICE_STYLES[styleIdx];
+    const goNext = () => {
+      if (index < scenes.length - 1) setIndex(index + 1);
+      else finished.current();
+    };
+    const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
+
+    // Fallback word timing (no voice, or the voice sends no word events)
+    let boundarySeen = false;
+    const msPerWord = 330 / style.rate;
+    words.forEach((_, i) => {
+      if (i > 0) later(() => !boundarySeen && setWordIdx(i), i * msPerWord);
+    });
+    const textEnd = words.length * msPerWord + 700;
+
+    if (mode === "system" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(scene.text);
+      u.lang = "he-IL";
+      u.pitch = style.pitch;
+      u.rate = style.rate;
+      if (voice) {
+        u.voice = voice;
+        u.lang = voice.lang;
+      }
+      const starts: number[] = [];
+      let pos = 0;
+      for (const w of words) {
+        const at = scene.text.indexOf(w, pos);
+        starts.push(at);
+        pos = at + w.length;
+      }
+      u.onboundary = (e) => {
+        boundarySeen = true;
+        let k = 0;
+        while (k + 1 < starts.length && starts[k + 1] <= e.charIndex) k++;
+        setWordIdx(k);
+      };
+      u.onend = () => later(goNext, 500);
+      u.onerror = () => later(goNext, textEnd);
+      // A short pause after cancel(): speaking right after cancel() is silently dropped by Chrome.
+      later(() => window.speechSynthesis.speak(u), 250);
+      later(goNext, textEnd + 9000); // safety net if the voice never finishes
+    } else {
+      later(goNext, textEnd);
+    }
+    return () => {
+      clear();
+      window.speechSynthesis?.cancel();
+    };
+  }, [index, playing, mode, styleIdx, voice, scene.text, words, scenes.length]);
+
+  // ElevenLabs narration: one audio file for the whole reel; scenes and words follow its timings.
+  const audioB64 = ready?.audio_b64;
+  useEffect(() => {
+    if (mode !== "eleven" || !audioB64) return;
+    const a = new Audio(`data:audio/mpeg;base64,${audioB64}`);
+    a.onended = () => finished.current();
+    audioEl.current = a;
+    return () => {
+      a.pause();
+      audioEl.current = null;
+    };
+  }, [mode, audioB64]);
+
+  useEffect(() => {
+    const a = audioEl.current;
+    if (mode !== "eleven" || !a || !ready) return;
+    if (!playing) {
+      a.pause();
+      return;
+    }
+    void a.play().catch(() => {});
+    let raf = 0;
+    const tick = () => {
+      const t = a.currentTime;
+      let si = 0;
+      while (si + 1 < ready.scenes.length && ready.scenes[si + 1].start <= t) si++;
+      let wi = 0;
+      const ws = ready.scenes[si].words;
+      while (wi + 1 < ws.length && ws[wi + 1].t <= t) wi++;
+      setIndex(si);
+      setWordIdx(wi);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      a.pause();
+    };
+  }, [mode, playing, ready]);
+
+  const word = words[Math.min(wordIdx, words.length - 1)] ?? "";
+
+  return (
+    <div className="relative aspect-[9/16] h-full max-w-full select-none overflow-hidden rounded-3xl border border-line bg-black">
+      {active && bg && <BackgroundVideo file={bg} playing={playing} />}
+
+      <p className="absolute inset-x-0 top-4 px-4 text-center text-sm font-bold text-white [text-shadow:0_2px_4px_#000]">
+        {title}
+      </p>
+
+      <div className="absolute inset-x-0 top-[28%] flex flex-col items-center gap-3 px-4 text-center">
+        <span className="text-6xl">{scene.emoji}</span>
+        <p
+          key={`${index}-${wordIdx}`}
+          className="word-pop text-5xl font-black leading-tight text-white"
+          style={{ WebkitTextStroke: "3px #000", paintOrder: "stroke fill", color: wordIdx % 2 ? "#fff" : scene.color }}
+        >
+          {word}
+        </p>
+      </div>
+
+      {active && mode === "wait" && (
+        <p className="absolute inset-x-0 bottom-16 text-center text-sm font-bold text-white [text-shadow:0_2px_4px_#000]">
+          ⏳ מכינים את הקול...
+        </p>
+      )}
+
+      {/* Tap anywhere to pause / play, like TikTok */}
+      <button
+        aria-label={paused ? "המשך" : "עצירה"}
+        onClick={() => setPaused((p) => !p)}
+        className="absolute inset-0 flex items-center justify-center"
+      >
+        {paused && <span className="rounded-full bg-black/55 px-7 py-5 text-5xl text-white">▶</span>}
+      </button>
+    </div>
+  );
+}

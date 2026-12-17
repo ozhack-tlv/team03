@@ -64,3 +64,36 @@ body {
   vertical-align: -0.12em;
   animation: blink 1.1s steps(1) infinite;
 }
+
+/* Reel scene entrance */
+@keyframes reel-pop {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.reel-scene {
+  animation: reel-pop 0.45s ease-out;
+}
+
+/* One-word caption pop */
+@keyframes word-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.word-pop {
+  animation: word-pop 0.18s ease-out;
+}

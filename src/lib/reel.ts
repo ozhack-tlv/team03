@@ -1,0 +1,83 @@
+// Turns study material into reel scenes, grouped into parts (one scrolling "video" each).
+// Simple rule-based version (no AI yet): split into sentences, group them into
+// short scenes, then group scenes into parts. Later an AI model can replace this.
+
+export type Scene = { text: string; emoji: string; color: string };
+export type Part = { title: string; scenes: Scene[]; bg?: string };
+export type Topic = { title: string; material: string };
+
+const COLORS = ["#2de1c2", "#ff8a3d", "#a78bfa", "#f472b6", "#facc15", "#60a5fa"];
+const EMOJIS = ["🤯", "📚", "💡", "🔥", "🧠", "👀", "✨", "🎯"];
+const MAX_SCENE_CHARS = 110;
+// Each reel should last about 20-60 seconds (the voice speaks roughly 2.5-3 words per second).
+const TARGET_WORDS = 100;
+const MIN_WORDS = 50;
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+function makeChunks(material: string): string[] {
+  const sentences = material
+    .replace(/\s+/g, " ")
+    .split(/(?<=[.!?։])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const chunks: string[] = [];
+  let current = "";
+  for (const sentence of sentences) {
+    if (current && (current + " " + sentence).length > MAX_SCENE_CHARS) {
+      chunks.push(current);
+      current = sentence;
+    } else {
+      current = current ? current + " " + sentence : sentence;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+function toScenes(texts: string[], offset: number): Scene[] {
+  return texts.map((text, i) => ({
+    text,
+    emoji: EMOJIS[(i + offset) % EMOJIS.length],
+    color: COLORS[(i + offset) % COLORS.length],
+  }));
+}
+
+// One topic -> one or more parts (long material becomes several reels to scroll through).
+export function makeParts(topic: Topic): Part[] {
+  const chunks = makeChunks(topic.material);
+  const groups: string[][] = [];
+  let current: string[] = [];
+  let words = 0;
+  for (const chunk of chunks) {
+    const n = wordCount(chunk);
+    if (current.length && words >= MIN_WORDS && words + n > TARGET_WORDS) {
+      groups.push(current);
+      current = [];
+      words = 0;
+    }
+    current.push(chunk);
+    words += n;
+  }
+  if (current.length) {
+    // a tiny last reel is merged into the previous one
+    if (groups.length && words < MIN_WORDS) groups[groups.length - 1].push(...current);
+    else groups.push(current);
+  }
+  if (!groups.length) groups.push([topic.material]);
+
+  return groups.map((group, g) => {
+    const texts = [...group];
+    if (g === 0) texts.unshift(`רגע, לפני שאתם גוללים הלאה... 👀 ${topic.title}`);
+    if (g === groups.length - 1) {
+      texts.push(`זה הכול על "${topic.title}"! נסו להסביר את זה לחבר, ככה זוכרים באמת 🧠`);
+    }
+    const scenes = toScenes(texts, g * 3);
+    if (g === 0) scenes[0].emoji = "👀";
+    if (g === groups.length - 1) scenes[scenes.length - 1].emoji = "🎯";
+    return {
+      title: groups.length > 1 ? `${topic.title} · ${g + 1}/${groups.length}` : topic.title,
+      scenes,
+    };
+  });
+}
