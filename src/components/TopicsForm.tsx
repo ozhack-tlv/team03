@@ -17,7 +17,7 @@ export default function TopicsForm() {
               name="title"
               required={i === 0}
               maxLength={80}
-              placeholder={i === 0 ? "על מה המבחן? (למשל: המהפכה הצרפתית)" : "עוד נושא..."}
+              placeholder={i === 0 ? "על מה המבחן? (נושא או יצירה, למשל: המהפכה הצרפתית / המשפט קפקא)" : "עוד נושא..."}
               className="w-full bg-transparent text-paper placeholder:text-dim focus:outline-none"
             />
           </label>

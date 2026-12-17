@@ -12,9 +12,15 @@ const SUMMARY_WORDS = 130; // one summary reel of about 45 seconds per topic
 
 async function api(params: Record<string, string>) {
   const url = `${API}?${new URLSearchParams({ format: "json", ...params })}`;
-  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(10_000) });
-  if (!res.ok) throw new Error(`wikipedia ${res.status}`);
-  return res.json();
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(10_000) });
+    if (res.status === 429 && attempt < 3) {
+      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1))); // Wikipedia asks us to slow down
+      continue;
+    }
+    if (!res.ok) throw new Error(`wikipedia ${res.status}`);
+    return res.json();
+  }
 }
 
 function clean(extract: string): string {
@@ -61,23 +67,114 @@ function summarize(text: string, topic: string, maxWords = SUMMARY_WORDS): strin
     .join(" ");
 }
 
+// ---- Literary works ------------------------------------------------------------------------
+// A novel, poem or play gets a study summary: what it is, the plot, the characters and the themes.
+
+type Section = { name: string; level: number; text: string };
+type Page = { title: string; url: string; lead: string; sections: Section[] };
+
+function parseSections(extract: string): Section[] {
+  const sections: Section[] = [{ name: "", level: 0, text: "" }];
+  for (const line of extract.split("\n")) {
+    const heading = line.match(/^\s*(=+)\s*(.+?)\s*=+\s*$/);
+    if (heading) sections.push({ name: heading[2], level: heading[1].length, text: "" });
+    else sections[sections.length - 1].text += line + "\n";
+  }
+  return sections;
+}
+
+// The text of a section, including its sub-sections
+function sectionText(sections: Section[], match: RegExp): string {
+  const i = sections.findIndex((s) => s.level > 0 && match.test(s.name));
+  if (i < 0) return "";
+  let text = sections[i].text;
+  for (let j = i + 1; j < sections.length && sections[j].level > sections[i].level; j++) text += sections[j].text;
+  return text.slice(0, 12_000);
+}
+
+const GENRE = /רומן|נובלה|סיפור קצר|קובץ סיפורים|ספר שירה|ספר שירים|פואמה|שיר|מחזה|מחזמר|ספר ילדים|אפוס|טרגדיה|קומדיה|סיפור|ספר/;
+const WRITTEN = /מאת|שכתב|שכתבה|כתב|כתבה|הסופר|הסופרת|המשורר|המשוררת|המחזאי|פרי עטו/;
+const isLiteraryWork = (lead: string) => GENRE.test(lead.slice(0, 300)) && WRITTEN.test(lead.slice(0, 300));
+
+const PLOT = /עלילה|עלילת|תמצית|תקציר|סיפור המעשה|תוכן הספר|^הפואמה$|^הסיפור$/;
+const CHARACTERS = /דמויות|גיבורי/;
+const THEMES = /נושאים|מוטיבים|רעיונות|פרשנות|מסר|משמעות|סמלים/;
+
+// A plot is told in order, so instead of the "most important" sentences we take sentences spread evenly
+// from the beginning to the end of the plot.
+function spread(text: string, maxWords: number): string {
+  const sentences = (text.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? [text]).map((s) => s.trim()).filter((s) => s.length >= 35 && s.length <= 240);
+  const avg = sentences.reduce((n, s) => n + s.split(/\s+/).length, 0) / Math.max(sentences.length, 1);
+  const count = Math.max(2, Math.min(sentences.length, Math.round(maxWords / Math.max(avg, 1))));
+  const picked = new Set<number>();
+  for (let k = 0; k < count; k++) picked.add(Math.round((k * (sentences.length - 1)) / Math.max(count - 1, 1)));
+  return [...picked].sort((a, b) => a - b).map((i) => sentences[i]).join(" ");
+}
+
+function literaryMaterial(page: Page, topic: string): string {
+  const plot = sectionText(page.sections, PLOT);
+  if (clean(plot).length < 200) return ""; // no plot section: treat it like any other article
+  const parts = [summarize(clean(page.lead), topic, 38)];
+  parts.push("מה קורה בעלילה? " + spread(clean(plot), 75));
+  const characters = clean(sectionText(page.sections, CHARACTERS));
+  if (characters.length > 150) parts.push("מי הדמויות? " + summarize(characters, topic, 35));
+  const themes = clean(sectionText(page.sections, THEMES));
+  if (themes.length > 150) parts.push("ועל מה זה בעצם? " + summarize(themes, topic, 40));
+  return parts.join(" ");
+}
+
+async function fetchPage(title: string): Promise<Page | null> {
+  const data = await api({
+    action: "query",
+    prop: "extracts|info",
+    inprop: "url",
+    explaintext: "1",
+    exsectionformat: "wiki", // keeps the headings as "== name =="
+    redirects: "1",
+    titles: title,
+  });
+  const page = Object.values(data.query?.pages ?? {})[0] as { title: string; fullurl: string; extract?: string } | undefined;
+  if (!page?.extract) return null;
+  const sections = parseSections(page.extract);
+  return { title: page.title, url: page.fullurl, lead: sections[0].text, sections };
+}
+
+const titleWords = (title: string) => title.replace(/\(.*?\)/g, "").split(/\s+/).filter(Boolean);
+
 export async function findMaterial(topic: string): Promise<Material | null> {
-  const found = await api({ action: "query", list: "search", srlimit: "3", srsearch: topic });
+  const found = await api({ action: "query", list: "search", srlimit: "4", srsearch: topic });
   const titles: string[] = (found.query?.search ?? []).map((r: { title: string }) => r.title);
-  for (const title of titles) {
-    const data = await api({
-      action: "query",
-      prop: "extracts|info",
-      inprop: "url",
-      explaintext: "1",
-      exintro: "1", // only the opening summary of the article
-      exsectionformat: "plain",
-      redirects: "1",
-      titles: title,
-    });
-    const page = Object.values(data.query?.pages ?? {})[0] as { title: string; fullurl: string; extract?: string } | undefined;
-    const text = page?.extract ? summarize(clean(page.extract), topic) : "";
-    if (text.length >= 250) return { text, title: page!.title, url: page!.fullurl };
+  if (!titles.length) return null;
+
+  // One request for the opening paragraph of every result (cheap), full articles only when needed.
+  const data = await api({
+    action: "query",
+    prop: "extracts|info",
+    inprop: "url",
+    explaintext: "1",
+    exintro: "1",
+    exlimit: "4",
+    redirects: "1",
+    titles: titles.join("|"),
+  });
+  const byTitle = new Map<string, { title: string; fullurl: string; extract?: string }>(
+    Object.values(data.query?.pages ?? {}).map((p) => [(p as { title: string }).title, p as { title: string; fullurl: string; extract?: string }]),
+  );
+  const leads = titles.map((t) => byTitle.get(t)).filter((p): p is NonNullable<typeof p> => !!p?.extract);
+
+  // A literary work whose whole title is in the topic ("המשפט קפקא" -> the novel "המשפט") goes first.
+  const words = new Set(topic.split(/\s+/).filter(Boolean));
+  const work = leads.find((p) => isLiteraryWork(p.extract!) && titleWords(p.title).every((w) => words.has(w)));
+  const ordered = work ? [work, ...leads.filter((p) => p !== work)] : leads;
+
+  for (const candidate of ordered) {
+    let text = "";
+    if (isLiteraryWork(candidate.extract!)) {
+      const page = await fetchPage(candidate.title).catch(() => null);
+      if (page) text = literaryMaterial(page, topic);
+    }
+    text ||= summarize(clean(candidate.extract!), topic);
+    if (text.length >= 250) return { text, title: candidate.title, url: candidate.fullurl };
   }
   return null;
 }
