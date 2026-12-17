@@ -5,6 +5,8 @@
 export type Scene = { text: string; emoji: string; color: string };
 export type Part = { title: string; scenes: Scene[]; bg?: string };
 export type Topic = { title: string; material: string };
+// "summary" = plain explanation, "town" = the "In this town..." story style
+export type Style = "summary" | "town";
 
 const COLORS = ["#2de1c2", "#ff8a3d", "#a78bfa", "#f472b6", "#facc15", "#60a5fa"];
 const EMOJIS = ["🤯", "📚", "💡", "🔥", "🧠", "👀", "✨", "🎯"];
@@ -43,8 +45,11 @@ function toScenes(texts: string[], offset: number): Scene[] {
   }));
 }
 
+// "In this town..." style: a story frame around the same sentences, with story connectors.
+const TOWN_MIDDLE = ["", "וזה לא הכול: ", "", "וחשוב לזכור: "];
+
 // One topic -> one or more parts (long material becomes several reels to scroll through).
-export function makeParts(topic: Topic): Part[] {
+export function makeParts(topic: Topic, style: Style = "summary"): Part[] {
   const chunks = makeChunks(topic.material);
   const groups: string[][] = [];
   let current: string[] = [];
@@ -66,15 +71,29 @@ export function makeParts(topic: Topic): Part[] {
   }
   if (!groups.length) groups.push([topic.material]);
 
+  const town = style === "town";
+  let sentenceNo = 0; // keeps the story connectors going across the parts of a topic
+  const townPrefix = (i: number) =>
+    i === 0 ? "קודם כול: " : i === chunks.length - 1 ? "ובסוף: " : TOWN_MIDDLE[(i - 1) % TOWN_MIDDLE.length];
   return groups.map((group, g) => {
-    const texts = [...group];
-    if (g === 0) texts.unshift(`רגע, לפני שאתם גוללים הלאה... 👀 ${topic.title}`);
+    const texts = group.map((t) => (town ? townPrefix(sentenceNo++) + t : t));
+    if (g === 0) {
+      texts.unshift(
+        town
+          ? `בעיירה הזאת, לכולם אין מושג על ${topic.title}, ורק לי יש. בואו אסביר.`
+          : `רגע, לפני שאתם גוללים הלאה... 👀 ${topic.title}`,
+      );
+    }
     if (g === groups.length - 1) {
-      texts.push(`זה הכול על "${topic.title}"! נסו להסביר את זה לחבר, ככה זוכרים באמת 🧠`);
+      texts.push(
+        town
+          ? `ועכשיו בעיירה הזאת כולם כבר יודעים על ${topic.title}, בזכותי. תספרו להם גם אתם! 🏘️`
+          : `זה הכול על "${topic.title}"! נסו להסביר את זה לחבר, ככה זוכרים באמת 🧠`,
+      );
     }
     const scenes = toScenes(texts, g * 3);
-    if (g === 0) scenes[0].emoji = "👀";
-    if (g === groups.length - 1) scenes[scenes.length - 1].emoji = "🎯";
+    if (g === 0) scenes[0].emoji = town ? "🏘️" : "👀";
+    if (g === groups.length - 1) scenes[scenes.length - 1].emoji = town ? "🏘️" : "🎯";
     return {
       title: groups.length > 1 ? `${topic.title} · ${g + 1}/${groups.length}` : topic.title,
       scenes,

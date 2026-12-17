@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { sql } from "@/lib/db";
-import { makeParts } from "@/lib/reel";
+import { makeParts, type Style } from "@/lib/reel";
 import { getPartAudio } from "@/lib/tts";
 import { DEFAULT_VOICE } from "@/lib/voices";
 import { findMaterial } from "@/lib/wiki";
@@ -14,6 +14,7 @@ export type CreateState = { error: string } | null;
 // Server action: takes topics (with or without the students' own material), looks up material
 // for the topics that have none, and turns everything into a scrolling feed of reels.
 export async function createReel(_prev: CreateState, formData: FormData): Promise<CreateState> {
+  const style: Style = formData.get("style") === "town" ? "town" : "summary";
   const titles = formData.getAll("title").map(String);
   const materials = formData.getAll("material").map(String);
   const topics = titles
@@ -39,7 +40,7 @@ export async function createReel(_prev: CreateState, formData: FormData): Promis
     }
   }
 
-  const parts = ready.flatMap((t) => makeParts(t));
+  const parts = ready.flatMap((t) => makeParts(t, style));
   const title = ready.length > 1 ? `${ready[0].title} ועוד ${ready.length - 1}` : ready[0].title;
   const source = ready.map((t) => `${t.title}\n${t.material}`).join("\n\n");
   const scenes = parts.flatMap((p) => p.scenes);
