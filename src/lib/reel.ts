@@ -2,6 +2,14 @@
 // Simple rule-based version (no AI yet): split into sentences, group them into
 // short scenes, then group scenes into parts. Later an AI model can replace this.
 
+// Emojis are shown in the reel but must never be read aloud (or shown as words).
+export function stripEmoji(text: string): string {
+  return text
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\uFE0F\u200D\u20E3]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export type Scene = { text: string; emoji: string; color: string };
 export type Part = { title: string; scenes: Scene[]; bg?: string };
 export type Topic = { title: string; material: string };

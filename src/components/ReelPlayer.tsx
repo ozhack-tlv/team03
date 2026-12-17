@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Scene } from "@/lib/reel";
+import { stripEmoji, type Scene } from "@/lib/reel";
 import type { PartAudio } from "@/lib/tts";
 import BackgroundVideo from "./BackgroundVideo";
 
@@ -74,10 +74,11 @@ export default function ReelPlayer({
   const ready = audio?.status === "ready" ? audio : null;
 
   // The words shown on screen: from the ElevenLabs timings when available, else split from the text.
+  const spoken = useMemo(() => stripEmoji(scene.text), [scene.text]); // text without emojis
   const timedWords = mode === "eleven" ? ready?.scenes[index]?.words : undefined;
   const words = useMemo(
-    () => (timedWords ? timedWords.map((x) => x.w) : scene.text.split(/\s+/).filter(Boolean)),
-    [timedWords, scene.text],
+    () => (timedWords ? timedWords.map((x) => x.w) : spoken.split(/\s+/).filter(Boolean)),
+    [timedWords, spoken],
   );
 
   // When the reel scrolls out of view it rewinds, so it starts from the beginning next time.
@@ -115,7 +116,7 @@ export default function ReelPlayer({
 
     if (mode === "system" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(scene.text);
+      const u = new SpeechSynthesisUtterance(spoken);
       u.lang = "he-IL";
       u.pitch = style.pitch;
       u.rate = style.rate;
@@ -126,7 +127,7 @@ export default function ReelPlayer({
       const starts: number[] = [];
       let pos = 0;
       for (const w of words) {
-        const at = scene.text.indexOf(w, pos);
+        const at = spoken.indexOf(w, pos);
         starts.push(at);
         pos = at + w.length;
       }
@@ -148,7 +149,7 @@ export default function ReelPlayer({
       clear();
       window.speechSynthesis?.cancel();
     };
-  }, [index, playing, mode, styleIdx, voice, scene.text, words, scenes.length]);
+  }, [index, playing, mode, styleIdx, voice, spoken, words, scenes.length]);
 
   // ElevenLabs narration: one audio file for the whole reel; scenes and words follow its timings.
   const audioB64 = ready?.audio_b64;

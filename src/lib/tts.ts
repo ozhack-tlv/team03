@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "@/lib/db";
-import type { Part } from "@/lib/reel";
+import { stripEmoji, type Part } from "@/lib/reel";
 import { isElevenVoice } from "@/lib/voices";
 
 // Narration of one reel part with ElevenLabs (human-sounding voice).
@@ -16,13 +16,6 @@ type Alignment = {
 };
 
 const inFlight = new Map<string, Promise<PartAudio>>();
-
-// Emojis are shown on screen but must not be read aloud.
-const speakable = (text: string) =>
-  text
-    .replace(/[\p{Extended_Pictographic}‍️]/gu, "")
-    .replace(/\s+/g, " ")
-    .trim();
 
 export async function getPartAudio(reelId: number, partIdx: number, voice: string): Promise<PartAudio> {
   if (!isElevenVoice(voice)) throw new Error("unknown voice");
@@ -47,7 +40,7 @@ async function generate(reelId: number, partIdx: number, voice: string): Promise
   const part = (rows[0]?.parts as Part[] | null)?.[partIdx];
   if (!part) throw new Error("part not found");
 
-  const sceneTexts = part.scenes.map((s) => speakable(s.text));
+  const sceneTexts = part.scenes.map((s) => stripEmoji(s.text));
   const text = sceneTexts.join(" ");
 
   const res = await fetch(
