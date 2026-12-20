@@ -1,4 +1,5 @@
 import { readdirSync } from "node:fs";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -36,9 +37,15 @@ async function Reel({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="flex w-full flex-col items-center gap-2">
       <ReelFeed reelId={Number(id)} parts={parts} backgrounds={backgrounds} />
+      <Link
+        href={`/reel/${id}/quiz`}
+        className="rounded-full bg-gradient-to-l from-pink-500 to-purple-600 px-6 py-3 text-center font-extrabold text-white shadow-lg transition active:scale-95"
+      >
+        רוצה לבדוק את עצמך? עשה מיני מבחן 🎯
+      </Link>
       {sources.length > 0 && (
         <p className="text-center text-xs text-dim">
-          מקור החומר: ויקיפדיה בעברית (CC BY-SA) –{" "}
+          מקור החומר (ויקיפדיה, CC BY-SA) –{" "}
           {sources.map((s, i) => (
             <span key={s.url}>
               {i > 0 && ", "}

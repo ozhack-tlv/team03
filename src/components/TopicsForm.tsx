@@ -38,11 +38,11 @@ export default function TopicsForm() {
       <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <legend className="mb-2 font-mono text-mint">איזה סגנון?</legend>
         <label className="flex cursor-pointer items-center gap-2">
-          <input type="radio" name="style" value="summary" defaultChecked className="accent-[#2de1c2]" />
+          <input type="radio" name="style" value="summary" defaultChecked className="accent-[#9333ea]" />
           📝 סיכום רגיל
         </label>
         <label className="flex cursor-pointer items-center gap-2">
-          <input type="radio" name="style" value="town" className="accent-[#2de1c2]" />
+          <input type="radio" name="style" value="town" className="accent-[#9333ea]" />
           🏘️ "בעיירה הזאת..."
         </label>
       </fieldset>

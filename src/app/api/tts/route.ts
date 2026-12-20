@@ -19,7 +19,9 @@ export async function GET(request: NextRequest) {
   try {
     return NextResponse.json(await getPartAudio(reel, part, voice));
   } catch (e) {
-    console.error("tts failed:", e instanceof Error ? e.message : e);
+    const message = e instanceof Error ? e.message : String(e);
+    console.error("tts failed:", message);
+    if (message === "bad_key") return NextResponse.json({ error: "bad_key" }, { status: 503 });
     return NextResponse.json({ error: "tts failed" }, { status: 502 });
   }
 }

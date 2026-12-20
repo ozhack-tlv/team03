@@ -14,20 +14,27 @@ export function Wordmark() {
 
 export function Logo() {
   return (
-    <Link href="/" dir="ltr" className="font-mono text-xl font-bold tracking-tight">
-      <span className="text-mint">&lt;</span>OZ<span className="text-mint">/&gt;</span>{" "}
-      HACK
+    <Link href="/" className="text-xl font-extrabold tracking-tight">
+      <span className="bg-gradient-to-l from-pink-500 to-purple-600 bg-clip-text text-transparent">Reel It</span>{" "}
+      <span aria-hidden>✨</span>
     </Link>
   );
 }
 
-export function TopBar({ path = "" }: { path?: string }) {
+// The top bar of every page (path is kept for compatibility with older pages)
+export function TopBar({ path }: { path?: string }) {
+  void path;
   return (
-    <header className="flex items-center justify-between gap-4 border-b border-line px-6 py-4">
+    <header className="flex items-center justify-between gap-4 border-b border-line bg-white/70 px-6 py-4 backdrop-blur">
       <Logo />
-      <p dir="ltr" className="hidden font-mono text-sm text-dim sm:block">
-        ~/amos-oz/cs{path} $ npm run dev
-      </p>
+      <nav className="flex items-center gap-4 text-sm font-bold text-muted">
+        <Link href="/fixes" className="hover:text-mint">
+          🛠️ הרילים שלי לתיקון
+        </Link>
+        <Link href="/" className="hover:text-mint">
+          ➕ רילס חדש
+        </Link>
+      </nav>
     </header>
   );
 }

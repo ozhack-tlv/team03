@@ -7,6 +7,7 @@ import { sql } from "@/lib/db";
 import { makeParts, type Style } from "@/lib/reel";
 import { getPartAudio } from "@/lib/tts";
 import { DEFAULT_VOICE } from "@/lib/voices";
+import { findLesson, lessonText } from "@/lib/lessons";
 import { findMaterial } from "@/lib/wiki";
 
 export type CreateState = { error: string } | null;
@@ -25,13 +26,18 @@ export async function createReel(_prev: CreateState, formData: FormData): Promis
 
   const sources: { title: string; url: string }[] = [];
   const ready: { title: string; material: string }[] = [];
+  // Ready-made lessons (grammar rules, checked against reliable sources) come before the encyclopedia search.
+  const lessons = topics.map((t) => (t.material ? null : findLesson(t.title)));
   const lookups = await Promise.all(
-    topics.map((t) => (t.material ? null : findMaterial(t.title).catch(() => null))),
+    topics.map((t, i) => (t.material || lessons[i] ? null : findMaterial(t.title).catch(() => null))),
   );
   for (let i = 0; i < topics.length; i++) {
     const t = topics[i];
     if (t.material) {
       ready.push({ title: t.title, material: t.material });
+    } else if (lessons[i]) {
+      ready.push({ title: t.title, material: lessonText(lessons[i]!) });
+      sources.push(lessons[i]!.source);
     } else if (lookups[i]) {
       ready.push({ title: t.title, material: lookups[i]!.text });
       sources.push({ title: lookups[i]!.title, url: lookups[i]!.url });

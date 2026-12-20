@@ -16,7 +16,7 @@ export type Topic = { title: string; material: string };
 // "summary" = plain explanation, "town" = the "In this town..." story style
 export type Style = "summary" | "town";
 
-const COLORS = ["#2de1c2", "#ff8a3d", "#a78bfa", "#f472b6", "#facc15", "#60a5fa"];
+const COLORS = ["#ff5fb2", "#c084fc", "#ffffff", "#f472b6", "#a855f7", "#fbcfe8"];
 const EMOJIS = ["🤯", "📚", "💡", "🔥", "🧠", "👀", "✨", "🎯"];
 const MAX_SCENE_CHARS = 110;
 // Each reel should last about 20-60 seconds (the voice speaks roughly 2.5-3 words per second).
@@ -107,4 +107,18 @@ export function makeParts(topic: Topic, style: Style = "summary"): Part[] {
       scenes,
     };
   });
+}
+
+// A short "let's fix it" reel about one mistake from the mini quiz: the sentence it came from,
+// with the sentences around it for context.
+export function makeFixPart(label: string, sentences: string[], answer: string): Part {
+  const texts = [
+    `טעית ב-${label}? לא נורא, בוא נתקן את זה 💪`,
+    ...sentences,
+    `זכרו: ${answer}. עכשיו אתם יודעים! 🎯`,
+  ];
+  const scenes = toScenes(texts, 1);
+  scenes[0].emoji = "🛠️";
+  scenes[scenes.length - 1].emoji = "🎯";
+  return { title: `טעית ב"${label}"... בוא נתקן את זה`, scenes };
 }

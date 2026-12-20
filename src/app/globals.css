@@ -33,19 +33,21 @@
 /* <OZ/> HACK brand colors (same as ozhack.dev). Use them as Tailwind classes:
    bg-ink, text-paper, text-mint, border-line, text-muted, text-dim, bg-ember ... */
 @theme {
-  --color-ink: #0a0f0e;
-  --color-paper: #f4f4f0;
-  --color-mint: #2de1c2;
-  --color-ember: #ff8a3d;
-  --color-muted: #9db5af;
-  --color-dim: #3e5a54;
-  --color-line: #1e2e2a;
+  /* Pink / purple / white theme. The names stay the same, only the colors changed:
+     ink = page background, paper = text, mint = main purple, ember = pink */
+  --color-ink: #fffafe;
+  --color-paper: #3b1a5c;
+  --color-mint: #9333ea;
+  --color-ember: #db2777;
+  --color-muted: #6d4a8f;
+  --color-dim: #a98bc4;
+  --color-line: #ecd9f7;
   --font-sans: "Heebo", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 body {
-  background: var(--color-ink);
+  background: linear-gradient(160deg, #ffffff 0%, #fff0f8 45%, #f3e8ff 100%) fixed;
   color: var(--color-paper);
   font-family: var(--font-sans);
 }
@@ -97,3 +99,4 @@ body {
 .word-pop {
   animation: word-pop 0.18s ease-out;
 }
+

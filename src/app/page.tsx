@@ -11,8 +11,8 @@ export default function Home() {
       <TopBar />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-6 py-12">
         <section className="flex flex-col gap-3">
-          <Label>STUDY REELS</Label>
-          <h1 className="text-4xl font-bold leading-tight sm:text-5xl">
+          <Label>REEL IT</Label>
+          <h1 className="bg-gradient-to-l from-pink-500 to-purple-600 bg-clip-text text-4xl font-extrabold leading-tight text-transparent sm:text-5xl">
             לומדים למבחן... כמו בטיקטוק
             <span className="cursor ms-2" aria-hidden />
           </h1>
@@ -38,7 +38,7 @@ async function RecentReels() {
   await connection();
   let reels: { id: number; title: string }[] = [];
   try {
-    reels = (await sql`select id, title from reels order by created_at desc limit 12`) as typeof reels;
+    reels = (await sql`select id, title from reels where fix_key is null order by created_at desc limit 12`) as typeof reels;
   } catch {
     return <p className="font-mono text-sm text-ember">לא הצלחנו לטעון רילסים. בקשו מ-Claude להריץ npm run db.</p>;
   }

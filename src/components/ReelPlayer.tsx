@@ -11,6 +11,9 @@ import BackgroundVideo from "./BackgroundVideo";
 // State of the ElevenLabs narration of one reel part
 export type AudioState = { status: "loading" } | { status: "failed"; reason?: string } | ({ status: "ready" } & PartAudio);
 
+// Caption colors (pink / purple / white), by scene number. Old reels are recolored too.
+const CAPTION_COLORS = ["#ff5fb2", "#c084fc", "#ffffff", "#f472b6", "#a855f7", "#fbcfe8"];
+
 export const VOICE_STYLES = [
   { name: "רגיל", pitch: 1, rate: 1.05 },
   { name: "טיקטוק 📱", pitch: 1.35, rate: 1.3 },
@@ -206,7 +209,7 @@ export default function ReelPlayer({
         <p
           key={`${index}-${wordIdx}`}
           className="word-pop text-5xl font-black leading-tight text-white"
-          style={{ WebkitTextStroke: "3px #000", paintOrder: "stroke fill", color: wordIdx % 2 ? "#fff" : scene.color }}
+          style={{ WebkitTextStroke: "3px #000", paintOrder: "stroke fill", color: wordIdx % 2 ? "#fff" : CAPTION_COLORS[index % CAPTION_COLORS.length] }}
         >
           {word}
         </p>
@@ -214,7 +217,11 @@ export default function ReelPlayer({
 
       {active && elevenMode && voiceOn && audio?.status === "failed" && (
         <p className="absolute inset-x-3 bottom-16 rounded bg-black/60 p-2 text-center text-xs font-bold text-white">
-          ⚠️ הקול האנושי לא זמין כרגע{audio.reason === "no_key" ? " (חסר מפתח ElevenLabs בשרת)" : ""}, משתמשים בקול המערכת
+          ⚠️ הקול האנושי לא זמין כרגע{audio.reason === "no_key"
+            ? " (חסר מפתח ElevenLabs בשרת)"
+            : audio.reason === "bad_key"
+              ? " (מפתח ElevenLabs לא תקין או נגמרו הקרדיטים, צריך לבקש מהמורה)"
+              : ""}, משתמשים בקול המערכת
         </p>
       )}
 

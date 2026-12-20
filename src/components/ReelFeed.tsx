@@ -22,7 +22,7 @@ export default function ReelFeed({
   const [active, setActive] = useState(0);
   // Saved background of each reel; reels without one get a different video each.
   const [bgs, setBgs] = useState<string[]>(() =>
-    parts.map((p, i) => (p.bg && backgrounds.includes(p.bg) ? p.bg : (backgrounds[i % backgrounds.length] ?? ""))),
+    parts.map((p, i) => (p.bg && backgrounds.includes(p.bg) ? p.bg : backgrounds[i % backgrounds.length])),
   );
   const [pickerOpen, setPickerOpen] = useState(false);
   // Browsers only allow sound after the user has touched the page once.

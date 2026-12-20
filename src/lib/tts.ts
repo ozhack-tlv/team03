@@ -51,6 +51,7 @@ async function generate(reelId: number, partIdx: number, voice: string): Promise
       body: JSON.stringify({ text, model_id: "eleven_v3", language_code: "he" }),
     },
   );
+  if (res.status === 401) throw new Error("bad_key"); // wrong, revoked or out-of-credit key
   if (!res.ok) throw new Error(`ElevenLabs ${res.status}`);
   const data = (await res.json()) as { audio_base64: string; alignment: Alignment };
 

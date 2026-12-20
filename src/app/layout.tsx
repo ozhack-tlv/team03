@@ -3,7 +3,7 @@ import "./globals.css";
 
 // TODO(צוות): לשנות לשם האפליקציה ולתיאור שלה
 export const metadata: Metadata = {
-  title: "Study Reels",
+  title: "Reel It",
   description: "הופכים חומר לימוד לרילס קצר ומצחיק",
 };
 
