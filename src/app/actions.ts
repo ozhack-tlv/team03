@@ -8,6 +8,7 @@ import { makeParts, type Style } from "@/lib/reel";
 import { getPartAudio } from "@/lib/tts";
 import { DEFAULT_VOICE } from "@/lib/voices";
 import { findLesson, lessonText } from "@/lib/lessons";
+import { SUBJECTS } from "@/lib/subjects";
 import { findMaterial, GRADES } from "@/lib/wiki";
 
 export type CreateState = { error: string } | null;
@@ -16,6 +17,9 @@ export type CreateState = { error: string } | null;
 // for the topics that have none, and turns everything into a scrolling feed of reels.
 export async function createReel(_prev: CreateState, formData: FormData): Promise<CreateState> {
   const style: Style = formData.get("style") === "town" ? "town" : "summary";
+  const subject = SUBJECTS.find((x) => x === formData.get("subject")) ?? null;
+  const unitsRaw = Number(formData.get("units"));
+  const units = [3, 4, 5].includes(unitsRaw) ? unitsRaw : null;
   const g = String(formData.get("grade") ?? "");
   const grade = (GRADES as readonly string[]).includes(g) ? g : null;
   const titles = formData.getAll("title").map(String);
@@ -29,7 +33,7 @@ export async function createReel(_prev: CreateState, formData: FormData): Promis
   const sources: { title: string; url: string }[] = [];
   const ready: { title: string; material: string }[] = [];
   // Ready-made lessons (grammar rules, checked against reliable sources) come before the encyclopedia search.
-  const lessons = topics.map((t) => (t.material ? null : findLesson(t.title)));
+  const lessons = topics.map((t) => (t.material ? null : findLesson(t.title, subject)));
   const lookups = await Promise.all(
     topics.map((t, i) => (t.material || lessons[i] ? null : findMaterial(t.title, grade).catch(() => null))),
   );
@@ -38,7 +42,7 @@ export async function createReel(_prev: CreateState, formData: FormData): Promis
     if (t.material) {
       ready.push({ title: t.title, material: t.material });
     } else if (lessons[i]) {
-      ready.push({ title: t.title, material: lessonText(lessons[i]!) });
+      ready.push({ title: t.title, material: lessonText(lessons[i]!, units) });
       sources.push(lessons[i]!.source);
     } else if (lookups[i]) {
       ready.push({ title: t.title, material: lookups[i]!.text });

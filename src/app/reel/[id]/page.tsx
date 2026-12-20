@@ -45,7 +45,7 @@ async function Reel({ params }: { params: Promise<{ id: string }> }) {
       </Link>
       {sources.length > 0 && (
         <p className="text-center text-xs text-dim">
-          מקור החומר (ויקיפדיה, CC BY-SA) –{" "}
+          מקורות / לקריאה נוספת –{" "}
           {sources.map((s, i) => (
             <span key={s.url}>
               {i > 0 && ", "}

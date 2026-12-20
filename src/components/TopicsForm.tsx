@@ -2,10 +2,12 @@
 
 import { useActionState, useState } from "react";
 import { createReel } from "@/app/actions";
+import { SUBJECTS, SUBJECTS_WITH_UNITS } from "@/lib/subjects";
 
 // Write a topic and the site finds material and makes reels. Students can also paste their own material.
 export default function TopicsForm() {
   const [count, setCount] = useState(1);
+  const [subject, setSubject] = useState("");
   const [state, action, pending] = useActionState(createReel, null);
   return (
     <form action={action} className="flex flex-col gap-4 border border-line p-6">
@@ -35,6 +37,35 @@ export default function TopicsForm() {
           </details>
         </div>
       ))}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+        <label className="flex items-center gap-3">
+          <span className="font-mono text-mint">איזה מקצוע?</span>
+          <select
+            name="subject"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-paper"
+          >
+            <option value="">לא משנה</option>
+            {SUBJECTS.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        {SUBJECTS_WITH_UNITS.includes(subject) && (
+          <label className="flex items-center gap-3">
+            <span className="font-mono text-mint">כמה יחידות?</span>
+            <select name="units" defaultValue="" className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-paper">
+              <option value="">עוד לא ביחידות</option>
+              <option value="3">3 יחידות</option>
+              <option value="4">4 יחידות</option>
+              <option value="5">5 יחידות</option>
+            </select>
+          </label>
+        )}
+      </div>
       <label className="flex flex-wrap items-center gap-3 text-sm">
         <span className="font-mono text-mint">לאיזו כיתה?</span>
         <select name="grade" defaultValue="" className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-paper">
