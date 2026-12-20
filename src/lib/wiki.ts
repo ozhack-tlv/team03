@@ -40,7 +40,16 @@ function clean(extract: string): string {
 
 // Extractive summary: keeps the most informative sentences (the opening ones, ones with years,
 // ones that mention the topic), in their original order, up to a word budget.
-function summarize(text: string, topic: string, maxWords = SUMMARY_WORDS): string {
+// Younger students get a shorter summary made of shorter sentences.
+export const GRADES = ["ז", "ח", "ט", "י", "יא", "יב"] as const;
+export function gradeSettings(grade: string | null | undefined) {
+  if (grade === "ז" || grade === "ח") return { words: 85, maxChars: 150 };
+  if (grade === "ט" || grade === "י") return { words: 115, maxChars: 190 };
+  if (grade === "יא" || grade === "יב") return { words: 150, maxChars: 260 };
+  return { words: SUMMARY_WORDS, maxChars: 220 };
+}
+
+function summarize(text: string, topic: string, maxWords = SUMMARY_WORDS, maxChars = 220): string {
   const sentences = (text.match(/[^.!?]+[.!?]+(?=\s|$)/g) ?? [text]).map((s) => s.trim());
   const topicWords = topic.split(/\s+/).filter((w) => w.length > 2);
   const scored = sentences.map((s, i) => ({
@@ -51,7 +60,7 @@ function summarize(text: string, topic: string, maxWords = SUMMARY_WORDS): strin
       (i < 3 ? 3 - i : 0) +
       (/\d{3,4}/.test(s) ? 1.5 : 0) +
       (topicWords.some((w) => s.includes(w)) ? 1 : 0) -
-      (s.length > 220 ? 3 : 0) -
+      (s.length > maxChars ? 6 : 0) -
       (s.length < 35 ? 3 : 0),
   }));
   const picked: typeof scored = [];
@@ -141,7 +150,8 @@ async function fetchPage(title: string): Promise<Page | null> {
 
 const titleWords = (title: string) => title.replace(/\(.*?\)/g, "").split(/\s+/).filter(Boolean);
 
-export async function findMaterial(topic: string): Promise<Material | null> {
+export async function findMaterial(topic: string, grade?: string | null): Promise<Material | null> {
+  const g = gradeSettings(grade);
   const found = await api({ action: "query", list: "search", srlimit: "4", srsearch: topic });
   const titles: string[] = (found.query?.search ?? []).map((r: { title: string }) => r.title);
   if (!titles.length) return null;
@@ -173,7 +183,7 @@ export async function findMaterial(topic: string): Promise<Material | null> {
       const page = await fetchPage(candidate.title).catch(() => null);
       if (page) text = literaryMaterial(page, topic);
     }
-    text ||= summarize(clean(candidate.extract!), topic);
+    text ||= summarize(clean(candidate.extract!), topic, g.words, g.maxChars);
     if (text.length >= 250) return { text, title: candidate.title, url: candidate.fullurl };
   }
   return null;

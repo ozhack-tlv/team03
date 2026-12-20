@@ -39,7 +39,7 @@ export default function ReelFeed({
   const [saveState, setSaveState] = useState<"saved" | "changed" | "saving">("saved");
   const [voiceOn, setVoiceOn] = useState(true);
   // "eleven:<voice id>" = human-sounding ElevenLabs voice, "system" = the browser's robotic voice
-  const [voiceMode, setVoiceMode] = useState<string>(`eleven:${DEFAULT_VOICE}`);
+  const [voiceMode, setVoiceMode] = useState<string>("system");
   const elevenMode = voiceMode.startsWith("eleven:");
   const elevenVoice = elevenMode ? voiceMode.slice(7) : DEFAULT_VOICE;
   const [audios, setAudios] = useState<Record<string, AudioState>>({});
@@ -200,7 +200,7 @@ export default function ReelFeed({
               {v.label}
             </option>
           ))}
-          <option value="system">🤖 קול מערכת (רובוטי)</option>
+          <option value="system">🔊 קול רגיל (של הדפדפן)</option>
         </select>
         {!elevenMode && (
           <>

@@ -8,7 +8,7 @@ import { makeParts, type Style } from "@/lib/reel";
 import { getPartAudio } from "@/lib/tts";
 import { DEFAULT_VOICE } from "@/lib/voices";
 import { findLesson, lessonText } from "@/lib/lessons";
-import { findMaterial } from "@/lib/wiki";
+import { findMaterial, GRADES } from "@/lib/wiki";
 
 export type CreateState = { error: string } | null;
 
@@ -16,6 +16,8 @@ export type CreateState = { error: string } | null;
 // for the topics that have none, and turns everything into a scrolling feed of reels.
 export async function createReel(_prev: CreateState, formData: FormData): Promise<CreateState> {
   const style: Style = formData.get("style") === "town" ? "town" : "summary";
+  const g = String(formData.get("grade") ?? "");
+  const grade = (GRADES as readonly string[]).includes(g) ? g : null;
   const titles = formData.getAll("title").map(String);
   const materials = formData.getAll("material").map(String);
   const topics = titles
@@ -29,7 +31,7 @@ export async function createReel(_prev: CreateState, formData: FormData): Promis
   // Ready-made lessons (grammar rules, checked against reliable sources) come before the encyclopedia search.
   const lessons = topics.map((t) => (t.material ? null : findLesson(t.title)));
   const lookups = await Promise.all(
-    topics.map((t, i) => (t.material || lessons[i] ? null : findMaterial(t.title).catch(() => null))),
+    topics.map((t, i) => (t.material || lessons[i] ? null : findMaterial(t.title, grade).catch(() => null))),
   );
   for (let i = 0; i < topics.length; i++) {
     const t = topics[i];

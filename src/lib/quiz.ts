@@ -51,7 +51,7 @@ export function reelSentences(parts: Part[]): string[] {
     .flatMap((p) => p.scenes.map((s) => stripEmoji(s.text)))
     .filter((t) => !HOOK_OUTRO.test(t))
     .map((t) => t.replace(TOWN_PREFIX, ""))
-    .filter((t) => (t.match(WORD) ?? []).length >= 5);
+    .filter((t) => (t.match(WORD) ?? []).length >= 7);
 }
 
 const isNum = (t: string) => /^\d+$/.test(t);
@@ -75,7 +75,9 @@ export function makeQuiz(parts: Part[], seed: number): Question[] {
   const rare: Cand[] = [];
   const numbers: Cand[] = [];
   tokens.forEach((ts, si) => {
-    const uniq = [...new Set(ts.filter(isKeyword))];
+    const sentence = sentences[si];
+    // skip numbers like the 16 in "לואי ה-16" (a name, not a fact) and years/numbers inside parentheses
+    const uniq = [...new Set(ts.filter((t) => isKeyword(t) && !(isNum(t) && new RegExp(`[-־]${t}`).test(sentence))))];
     if (!uniq.length) return;
     const len = ts.length;
     const mk = (tok: string): Cand => {

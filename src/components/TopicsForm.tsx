@@ -35,6 +35,18 @@ export default function TopicsForm() {
           </details>
         </div>
       ))}
+      <label className="flex flex-wrap items-center gap-3 text-sm">
+        <span className="font-mono text-mint">לאיזו כיתה?</span>
+        <select name="grade" defaultValue="" className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-paper">
+          <option value="">לא משנה</option>
+          {["ז", "ח", "ט", "י", "יא", "יב"].map((g) => (
+            <option key={g} value={g}>
+              כיתה {g}׳
+            </option>
+          ))}
+        </select>
+        <span className="text-xs text-dim">כיתה נמוכה = סיכום קצר ומשפטים קצרים</span>
+      </label>
       <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <legend className="mb-2 font-mono text-mint">איזה סגנון?</legend>
         <label className="flex cursor-pointer items-center gap-2">
