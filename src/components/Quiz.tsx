@@ -8,6 +8,14 @@ import type { Question } from "@/lib/quiz";
 const LEVEL = { easy: "🟢 קלה", medium: "🟡 בינונית", hard: "🔴 קשה" } as const;
 const STORAGE_KEY = "fixReels";
 
+// The score of every full quiz is remembered in this browser, for the progress list on the "fix" page.
+function rememberScore(reelId: number, title: string, score: number, total: number) {
+  try {
+    const old: unknown[] = JSON.parse(localStorage.getItem("quizScores") ?? "[]");
+    localStorage.setItem("quizScores", JSON.stringify([{ reelId, title, score, total, at: Date.now() }, ...old].slice(0, 40)));
+  } catch {}
+}
+
 function rememberFixes(ids: number[]) {
   try {
     const old: number[] = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
@@ -15,7 +23,9 @@ function rememberFixes(ids: number[]) {
   } catch {}
 }
 
-export default function Quiz({ reelId, title, questions }: { reelId: number; title: string; questions: Question[] }) {
+export default function Quiz({ reelId, title, questions: all }: { reelId: number; title: string; questions: Question[] }) {
+  const [retry, setRetry] = useState(false); // true while practising only the mistakes
+  const [questions, setQuestions] = useState<Question[]>(all); // all questions, or only the ones answered wrong
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [answers, setAnswers] = useState<(number | null)[]>([]);
@@ -31,11 +41,14 @@ export default function Quiz({ reelId, title, questions }: { reelId: number; tit
   }
 
   function next() {
-    const all = [...answers, picked];
-    setAnswers(all);
+    const given = [...answers, picked];
+    setAnswers(given);
     setPicked(null);
-    if (all.length === questions.length) {
-      const wrong = questions.filter((qq, k) => all[k] !== qq.correct).map((qq) => qq.id);
+    if (given.length === questions.length) {
+      if (!retry) {
+        rememberScore(reelId, title, questions.filter((qq, k) => given[k] === qq.correct).length, questions.length);
+      }
+      const wrong = questions.filter((qq, k) => given[k] !== qq.correct).map((qq) => qq.id);
       if (wrong.length) {
         startTransition(async () => {
           const made = await makeFixReels(reelId, wrong);
@@ -109,9 +122,26 @@ export default function Quiz({ reelId, title, questions }: { reelId: number; tit
           </div>
         )}
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
+          {score < questions.length && (
+            <button
+              onClick={() => {
+                setQuestions(questions.filter((qq, k) => answers[k] !== qq.correct));
+                setRetry(true);
+                setI(0);
+                setPicked(null);
+                setAnswers([]);
+                setFixes(null);
+              }}
+              className="flex-1 rounded-full bg-gradient-to-l from-pink-500 to-purple-600 py-3 font-extrabold text-white"
+            >
+              🎯 רק על הטעויות
+            </button>
+          )}
           <button
             onClick={() => {
+              setQuestions(all);
+              setRetry(false);
               setI(0);
               setPicked(null);
               setAnswers([]);

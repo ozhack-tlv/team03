@@ -219,6 +219,16 @@ export default function ReelPlayer({
     if (audioEl.current) audioEl.current.playbackRate = fast ? 2 : 1;
   }, [fast, mode, audioB64, playing]);
 
+  // Jump to the previous / next scene of the reel (the first "back" restarts the current scene)
+  const seek = (delta: number) => {
+    const target = Math.max(0, Math.min(scenes.length - 1, index + delta));
+    const a = audioEl.current;
+    if (mode === "eleven" && a && ready) a.currentTime = ready.scenes[target]?.start ?? 0;
+    resume.current = { index: -1, fast };
+    setIndex(target);
+    setWordIdx(0);
+  };
+
   wordIdxRef.current = wordIdx;
   const word = words[Math.min(wordIdx, words.length - 1)] ?? "";
 
@@ -300,6 +310,25 @@ export default function ReelPlayer({
             heldLong.current = false;
           }}
         />
+      )}
+      {active && (
+        <div className="absolute inset-x-0 bottom-3 flex justify-center gap-4">
+          <button
+            aria-label="אחורה"
+            onClick={() => seek(-1)}
+            className="rounded-full bg-black/55 px-4 py-2 text-lg font-bold text-white active:scale-95"
+          >
+            ⏪
+          </button>
+          <button
+            aria-label="קדימה"
+            onClick={() => seek(1)}
+            disabled={index >= scenes.length - 1}
+            className="rounded-full bg-black/55 px-4 py-2 text-lg font-bold text-white active:scale-95 disabled:opacity-40"
+          >
+            ⏩
+          </button>
+        </div>
       )}
       {fast && (
         <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-3 py-1 text-sm font-extrabold text-white">

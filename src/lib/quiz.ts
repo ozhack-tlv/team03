@@ -157,3 +157,26 @@ export function makeQuiz(parts: Part[], seed: number): Question[] {
   questions.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
   return questions.map((q, i) => ({ ...q, id: i }));
 }
+
+// ---- Flashcards ----------------------------------------------------------------------------
+// One card per important sentence: the sentence with its key word hidden (front) and the answer (back).
+export type Card = { id: number; front: string; answer: string; sentence: string };
+
+export function makeCards(parts: Part[], max = 12): Card[] {
+  const sentences = reelSentences(parts);
+  const tokens = sentences.map((s) => s.match(WORD) ?? []);
+  const freq = new Map<string, number>();
+  for (const ts of tokens) for (const t of ts) freq.set(t, (freq.get(t) ?? 0) + 1);
+  const cards: Card[] = [];
+  sentences.forEach((sentence, si) => {
+    const ok = [...new Set(tokens[si].filter((t) => isKeyword(t) && !(isNum(t) && new RegExp(`[-־]${t}`).test(sentence))))];
+    if (!ok.length) return;
+    const best = ok.sort((a, b) => (freq.get(b) ?? 0) - (freq.get(a) ?? 0) || b.length - a.length)[0];
+    cards.push({ id: 0, front: sentence.replace(wordRe(best), "_____"), answer: best, sentence });
+  });
+  // keep at most `max`, spread evenly over the reel
+  const step = cards.length > max ? cards.length / max : 1;
+  const picked: Card[] = [];
+  for (let k = 0; k < Math.min(max, cards.length); k++) picked.push(cards[Math.floor(k * step)]);
+  return picked.map((c, i) => ({ ...c, id: i }));
+}

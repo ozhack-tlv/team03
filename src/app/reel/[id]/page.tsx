@@ -43,6 +43,9 @@ async function Reel({ params }: { params: Promise<{ id: string }> }) {
       >
         רוצה לבדוק את עצמך? עשה מיני מבחן 🎯
       </Link>
+      <Link href={`/reel/${id}/cards`} className="text-sm font-bold text-mint underline">
+        🃏 כרטיסיות לחזרה
+      </Link>
       {sources.length > 0 && (
         <p className="text-center text-xs text-dim">
           מקורות / לקריאה נוספת –{" "}
