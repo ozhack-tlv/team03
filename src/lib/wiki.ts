@@ -148,6 +148,32 @@ async function fetchPage(title: string): Promise<Page | null> {
   return { title: page.title, url: page.fullurl, lead: sections[0].text, sections };
 }
 
+// An article is only used when it is about the topic: most of the topic's words (without the Hebrew
+// prefixes ה/ו/ב/ל/מ/ש/כ) must appear in the article's title or opening. Otherwise the search engine
+// just found something loosely related, and we would show unrelated content.
+const SKIP_WORDS = new Set(["של", "על", "את", "עם", "בין", "אל", "מן"]);
+const stem = (w: string) => w.replace(/^[והבלמשכ]{1,2}(?=.{3,})/, "");
+export function isAboutTopic(topic: string, title: string, extract: string): boolean {
+  const words = topic.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !SKIP_WORDS.has(w));
+  if (!words.length) return true;
+  const haystack = `${title} ${extract.slice(0, 700)}`;
+  const hits = words.filter((w) => haystack.includes(w) || haystack.includes(stem(w))).length;
+  return hits / words.length >= 0.6;
+}
+
+// The topic is narrower than the article ("החוק הראשון של ניוטון" -> the article about all of Newton's laws):
+// then use the section of the article whose heading carries the extra words, so the reel stays on topic.
+async function focusedSection(title: string, topic: string, g: { words: number; maxChars: number }): Promise<string> {
+  const words = topic.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !SKIP_WORDS.has(w));
+  const distinct = words.filter((w) => !title.includes(w) && !title.includes(stem(w)));
+  if (!distinct.length) return "";
+  const page = await fetchPage(title).catch(() => null);
+  if (!page) return "";
+  const heading = new RegExp(distinct.map((w) => stem(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"));
+  const text = clean(sectionText(page.sections, heading));
+  return text.length >= 250 ? summarize(text, topic, g.words, g.maxChars) : "";
+}
+
 const titleWords = (title: string) => title.replace(/\(.*?\)/g, "").split(/\s+/).filter(Boolean);
 
 export async function findMaterial(topic: string, grade?: string | null): Promise<Material | null> {
@@ -178,11 +204,13 @@ export async function findMaterial(topic: string, grade?: string | null): Promis
   const ordered = work ? [work, ...leads.filter((p) => p !== work)] : leads;
 
   for (const candidate of ordered) {
+    if (!isAboutTopic(topic, candidate.title, candidate.extract!)) continue;
     let text = "";
     if (isLiteraryWork(candidate.extract!)) {
       const page = await fetchPage(candidate.title).catch(() => null);
       if (page) text = literaryMaterial(page, topic);
     }
+    if (!text) text = await focusedSection(candidate.title, topic, g);
     text ||= summarize(clean(candidate.extract!), topic, g.words, g.maxChars);
     if (text.length >= 250) return { text, title: candidate.title, url: candidate.fullurl };
   }

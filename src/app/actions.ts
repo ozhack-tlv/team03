@@ -11,7 +11,19 @@ import { findLesson, lessonText } from "@/lib/lessons";
 import { SUBJECTS } from "@/lib/subjects";
 import { findMaterial, GRADES } from "@/lib/wiki";
 
-export type CreateState = { error: string } | null;
+// On an error the server sends back what the student wrote, so the form can show it again
+// (React clears a form after every submit) and they can just try again.
+export type FormValues = {
+  titles: string[];
+  materials: string[];
+  style: Style;
+  subject: string;
+  units: string;
+  grade: string;
+};
+export type CreateState = { error: string; values: FormValues; nonce: number } | null;
+
+const MIN_PASTED_WORDS = 15; // shorter than this is not enough material to build reels from
 
 // Server action: takes topics (with or without the students' own material), looks up material
 // for the topics that have none, and turns everything into a scrolling feed of reels.
@@ -24,18 +36,40 @@ export async function createReel(_prev: CreateState, formData: FormData): Promis
   const grade = (GRADES as readonly string[]).includes(g) ? g : null;
   const titles = formData.getAll("title").map(String);
   const materials = formData.getAll("material").map(String);
+  const values: FormValues = {
+    titles,
+    materials,
+    style,
+    subject: subject ?? "",
+    units: units ? String(units) : "",
+    grade: grade ?? "",
+  };
+  const fail = (error: string): CreateState => ({ error, values, nonce: Date.now() });
   const topics = titles
     .map((t, i) => ({ title: t.trim().slice(0, 80), material: (materials[i] ?? "").trim().slice(0, 6000) }))
     .filter((t) => t.title)
     .slice(0, 6);
-  if (!topics.length) return { error: "כתבו לפחות נושא אחד" };
+  if (!topics.length) return fail("כתבו לפחות נושא אחד");
+  for (const t of topics) {
+    if (t.material && t.material.split(/\s+/).length < MIN_PASTED_WORDS) {
+      return fail(`החומר שהדבקתן על "${t.title}" קצר מדי (פחות מ-${MIN_PASTED_WORDS} מילים). הדביקו עוד, או מחקו אותו ונחפש בעצמנו.`);
+    }
+  }
 
   const sources: { title: string; url: string }[] = [];
   const ready: { title: string; material: string }[] = [];
   // Ready-made lessons (grammar rules, checked against reliable sources) come before the encyclopedia search.
   const lessons = topics.map((t) => (t.material ? null : findLesson(t.title, subject)));
+  const lookupFailed: boolean[] = [];
   const lookups = await Promise.all(
-    topics.map((t, i) => (t.material || lessons[i] ? null : findMaterial(t.title, grade).catch(() => null))),
+    topics.map((t, i) =>
+      t.material || lessons[i]
+        ? null
+        : findMaterial(t.title, grade).catch(() => {
+            lookupFailed[i] = true; // the encyclopedia did not answer (busy), different from "no article"
+            return null;
+          }),
+    ),
   );
   for (let i = 0; i < topics.length; i++) {
     const t = topics[i];
@@ -48,7 +82,11 @@ export async function createReel(_prev: CreateState, formData: FormData): Promis
       ready.push({ title: t.title, material: lookups[i]!.text });
       sources.push({ title: lookups[i]!.title, url: lookups[i]!.url });
     } else {
-      return { error: `לא מצאנו חומר על "${t.title}". נסו ניסוח אחר, או הדביקו חומר בעצמכן.` };
+      return fail(
+        lookupFailed[i]
+          ? `אתר המקורות עמוס כרגע ולא הצלחנו להביא חומר על "${t.title}". מה שכתבתן נשמר, נסו שוב עוד רגע.`
+          : `לא מצאנו חומר מתאים על "${t.title}". מה שכתבתן נשמר: נסו ניסוח אחר, או הדביקו חומר בעצמכן.`,
+      );
     }
   }
 

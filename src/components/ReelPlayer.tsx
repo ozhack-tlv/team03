@@ -56,6 +56,12 @@ export default function ReelPlayer({
 }) {
   const [index, setIndex] = useState(0);
   const [wordIdx, setWordIdx] = useState(0);
+  // Holding the top-right corner plays the reel at double speed (like TikTok); letting go returns to normal.
+  const [fast, setFast] = useState(false);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heldLong = useRef(false);
+  const wordIdxRef = useRef(0);
+  const resume = useRef({ index: -1, fast: false });
   const [paused, setPaused] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const finished = useRef(onFinished);
@@ -87,6 +93,7 @@ export default function ReelPlayer({
   // When the reel scrolls out of view it rewinds, so it starts from the beginning next time.
   useEffect(() => {
     if (!active) {
+      setFast(false);
       setIndex(0);
       setPaused(false);
       if (audioEl.current) audioEl.current.currentTime = 0;
@@ -100,29 +107,41 @@ export default function ReelPlayer({
     };
     clear();
     if (!playing || mode === "eleven" || mode === "wait") return;
-    setWordIdx(0);
+    // Changing the speed in the middle of a scene continues from the current word instead of restarting it.
+    const from = resume.current.index === index && resume.current.fast !== fast ? wordIdxRef.current : 0;
+    resume.current = { index, fast };
+    setWordIdx(from);
+    let cancelled = false;
 
     const style = VOICE_STYLES[styleIdx];
     const goNext = () => {
       if (index < scenes.length - 1) setIndex(index + 1);
       else finished.current();
     };
-    const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
+    const later = (fn: () => void, ms: number) => {
+      if (!cancelled) timers.current.push(setTimeout(fn, ms));
+    };
 
     // Fallback word timing (no voice, or the voice sends no word events)
     let boundarySeen = false;
-    const msPerWord = 330 / style.rate;
+    const speed = fast ? 2 : 1;
+    const msPerWord = 330 / (style.rate * speed);
     words.forEach((_, i) => {
-      if (i > 0) later(() => !boundarySeen && setWordIdx(i), i * msPerWord);
+      if (i > from) later(() => !boundarySeen && setWordIdx(i), (i - from) * msPerWord);
     });
-    const textEnd = words.length * msPerWord + 700;
+    const textEnd = (words.length - from) * msPerWord + 700;
 
     if (mode === "system" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(spoken);
+      const startAt = (() => {
+        let pos = 0;
+        for (let k = 0; k < from; k++) pos = spoken.indexOf(words[k], pos) + words[k].length;
+        return from ? spoken.indexOf(words[from], pos) : 0;
+      })();
+      const u = new SpeechSynthesisUtterance(spoken.slice(startAt));
       u.lang = "he-IL";
       u.pitch = style.pitch;
-      u.rate = style.rate;
+      u.rate = Math.min(style.rate * speed, 10);
       if (voice) {
         u.voice = voice;
         u.lang = voice.lang;
@@ -137,10 +156,10 @@ export default function ReelPlayer({
       u.onboundary = (e) => {
         boundarySeen = true;
         let k = 0;
-        while (k + 1 < starts.length && starts[k + 1] <= e.charIndex) k++;
+        while (k + 1 < starts.length && starts[k + 1] <= e.charIndex + startAt) k++;
         setWordIdx(k);
       };
-      u.onend = () => later(goNext, 500);
+      u.onend = () => later(goNext, 500 / speed);
       u.onerror = () => later(goNext, textEnd);
       // A short pause after cancel(): speaking right after cancel() is silently dropped by Chrome.
       later(() => window.speechSynthesis.speak(u), 250);
@@ -149,10 +168,11 @@ export default function ReelPlayer({
       later(goNext, textEnd);
     }
     return () => {
+      cancelled = true; // cancel() fires onend/onerror: those must not skip to the next scene
       clear();
       window.speechSynthesis?.cancel();
     };
-  }, [index, playing, mode, styleIdx, voice, spoken, words, scenes.length]);
+  }, [index, playing, mode, styleIdx, voice, spoken, words, scenes.length, fast]);
 
   // ElevenLabs narration: one audio file for the whole reel; scenes and words follow its timings.
   const audioB64 = ready?.audio_b64;
@@ -194,11 +214,17 @@ export default function ReelPlayer({
     };
   }, [mode, playing, ready]);
 
+  // Speed of the human voice follows the held corner without pausing or restarting it
+  useEffect(() => {
+    if (audioEl.current) audioEl.current.playbackRate = fast ? 2 : 1;
+  }, [fast, mode, audioB64, playing]);
+
+  wordIdxRef.current = wordIdx;
   const word = words[Math.min(wordIdx, words.length - 1)] ?? "";
 
   return (
     <div className="relative aspect-[9/16] h-full max-w-full select-none overflow-hidden rounded-3xl border border-line bg-black">
-      {active && bg && <BackgroundVideo file={bg} playing={playing} />}
+      {active && bg && <BackgroundVideo file={bg} playing={playing} fast={fast} />}
 
       <p className="absolute inset-x-0 top-4 px-4 text-center text-sm font-bold text-white [text-shadow:0_2px_4px_#000]">
         {title}
@@ -245,6 +271,41 @@ export default function ReelPlayer({
       >
         {paused && <span className="rounded-full bg-black/55 px-7 py-5 text-5xl text-white">▶</span>}
       </button>
+
+      {/* Hold the top-right corner: 2x speed while the finger/mouse stays down */}
+      {active && (
+        <div
+          aria-label="לחיצה ארוכה להאצה"
+          className="absolute right-0 top-0 h-[30%] w-[40%] touch-pan-y"
+          onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={(e) => {
+            heldLong.current = false;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            holdTimer.current = setTimeout(() => {
+              heldLong.current = true;
+              setFast(true);
+            }, 250);
+          }}
+          onPointerUp={() => {
+            if (holdTimer.current) clearTimeout(holdTimer.current);
+            setFast(false);
+          }}
+          onPointerCancel={() => {
+            if (holdTimer.current) clearTimeout(holdTimer.current);
+            setFast(false);
+          }}
+          onClick={() => {
+            // a short tap here still pauses/plays; a long hold must not
+            if (!heldLong.current) setPaused((p) => !p);
+            heldLong.current = false;
+          }}
+        />
+      )}
+      {fast && (
+        <span className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-3 py-1 text-sm font-extrabold text-white">
+          ⏩ x2
+        </span>
+      )}
     </div>
   );
 }

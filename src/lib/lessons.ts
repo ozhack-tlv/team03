@@ -4,6 +4,8 @@
 // searching the encyclopedia, because an encyclopedia article is not a good way to LEARN a grammar rule.
 // To add a topic: add an object to LESSONS with names (aliases), the text and the source.
 
+import { SUBJECTS } from "./subjects";
+
 export type Lesson = {
   names: string[]; // ways students might write the topic (English or Hebrew spelling)
   text: string; // sentences, separated by spaces
@@ -199,12 +201,28 @@ const normalize = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-// A lesson matches when the topic (as the students wrote it) contains one of its names.
+// Words that may appear next to a lesson name without changing the topic ("הסבר על נקודות קיצון").
+const FILLER = new Set(
+  "הסבר סיכום סיכומים על של את חומר כללי כללים חוקים חוק נושא שיעור שיעורים tense זמן הזמן explain summary rules".split(" "),
+);
+const subjectWord = (w: string) => SUBJECTS.some((x) => normalize(x) === w || normalize(x) === w.replace(/^[בלה]/, ""));
+
+// A lesson matches only when the topic IS the lesson's topic: its name, plus at most filler words
+// ("הסבר", "במתמטיקה"...). So "סדרה על מלחמת העולם" does not get the arithmetic series lesson.
+// If a subject was chosen, a lesson of another subject never matches.
 export function findLesson(topic: string, subject?: string | null): Lesson | null {
-  const t = ` ${normalize(topic)} `;
-  const matches = LESSONS.filter((lesson) => lesson.names.some((name) => t.includes(` ${normalize(name)} `)));
-  // when a subject was chosen, a lesson of that subject wins
-  return matches.find((l) => subject && l.subject === subject) ?? matches[0] ?? null;
+  const words = normalize(topic).split(" ").filter(Boolean);
+  const matches = LESSONS.filter((lesson) => {
+    if (subject && (lesson.subject ?? "אנגלית") !== subject) return false;
+    return lesson.names.some((name) => {
+      const nameWords = normalize(name).split(" ");
+      const at = words.findIndex((_, k) => nameWords.every((nw, m) => words[k + m] === nw));
+      if (at < 0) return false;
+      const rest = [...words.slice(0, at), ...words.slice(at + nameWords.length)];
+      return rest.every((w) => FILLER.has(w) || subjectWord(w));
+    });
+  });
+  return matches[0] ?? null;
 }
 
 // units: 3, 4 or 5 (null = not in units yet). 5 units get the extra material too.

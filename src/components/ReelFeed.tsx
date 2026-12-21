@@ -200,7 +200,7 @@ export default function ReelFeed({
               {v.label}
             </option>
           ))}
-          <option value="system">🔊 קול רגיל (של הדפדפן)</option>
+          <option value="system">🔊 קול רגיל</option>
         </select>
         {!elevenMode && (
           <>

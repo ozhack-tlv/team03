@@ -9,26 +9,31 @@ export default function TopicsForm() {
   const [count, setCount] = useState(1);
   const [subject, setSubject] = useState("");
   const [state, action, pending] = useActionState(createReel, null);
+  // After an error the server sends back what was typed; the form is rebuilt with those values.
+  const v = state?.values;
+  const shown = Math.max(count, v?.titles.length ?? 1);
   return (
-    <form action={action} className="flex flex-col gap-4 border border-line p-6">
-      {Array.from({ length: count }, (_, i) => (
+    <form key={state?.nonce ?? 0} action={action} className="flex flex-col gap-4 border border-line p-6">
+      {Array.from({ length: shown }, (_, i) => (
         <div key={i} className="flex flex-col gap-3 border-b border-line pb-4 last:border-b-0 last:pb-0">
           <label className="flex items-center gap-3 border-b border-line pb-3">
             <span dir="ltr" className="font-mono text-mint">&gt;</span>
             <input
               name="title"
+              defaultValue={v?.titles[i] ?? ""}
               required={i === 0}
               maxLength={80}
-              placeholder={i === 0 ? "על מה המבחן? (נושא או יצירה, למשל: המהפכה הצרפתית / המשפט קפקא)" : "עוד נושא..."}
-              className="w-full bg-transparent text-paper placeholder:text-dim focus:outline-none"
+              placeholder={i === 0 ? "על מה המבחן? למשל: המהפכה הצרפתית" : "עוד נושא..."}
+              className="w-full bg-transparent py-2 text-base text-paper placeholder:text-dim focus:outline-none"
             />
           </label>
-          <details className="text-sm text-muted">
+          <details className="text-sm text-muted" open={!!v?.materials[i]}>
             <summary className="cursor-pointer select-none hover:text-mint">
               יש לכן חומר משלכן? הדביקו אותו (לא חובה, אחרת נחפש בעצמנו)
             </summary>
             <textarea
               name="material"
+              defaultValue={v?.materials[i] ?? ""}
               maxLength={6000}
               rows={5}
               placeholder="מדביקים כאן את חומר הלימוד..."
@@ -57,7 +62,7 @@ export default function TopicsForm() {
         {SUBJECTS_WITH_UNITS.includes(subject) && (
           <label className="flex items-center gap-3">
             <span className="font-mono text-mint">כמה יחידות?</span>
-            <select name="units" defaultValue="" className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-paper">
+            <select name="units" defaultValue={v?.units ?? ""} className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-paper">
               <option value="">עוד לא ביחידות</option>
               <option value="3">3 יחידות</option>
               <option value="4">4 יחידות</option>
@@ -68,7 +73,7 @@ export default function TopicsForm() {
       </div>
       <label className="flex flex-wrap items-center gap-3 text-sm">
         <span className="font-mono text-mint">לאיזו כיתה?</span>
-        <select name="grade" defaultValue="" className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-paper">
+        <select name="grade" defaultValue={v?.grade ?? ""} className="rounded-lg border border-line bg-white px-3 py-1.5 font-bold text-paper">
           <option value="">לא משנה</option>
           {["ז", "ח", "ט", "י", "יא", "יב"].map((g) => (
             <option key={g} value={g}>
@@ -80,12 +85,12 @@ export default function TopicsForm() {
       </label>
       <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
         <legend className="mb-2 font-mono text-mint">איזה סגנון?</legend>
-        <label className="flex cursor-pointer items-center gap-2">
-          <input type="radio" name="style" value="summary" defaultChecked className="accent-[#9333ea]" />
+        <label className="flex cursor-pointer items-center gap-2 py-2">
+          <input type="radio" name="style" value="summary" defaultChecked={v?.style !== "town"} className="accent-[#9333ea]" />
           📝 סיכום רגיל
         </label>
-        <label className="flex cursor-pointer items-center gap-2">
-          <input type="radio" name="style" value="town" className="accent-[#9333ea]" />
+        <label className="flex cursor-pointer items-center gap-2 py-2">
+          <input type="radio" name="style" value="town" defaultChecked={v?.style === "town"} className="accent-[#9333ea]" />
           🏘️ "בעיירה הזאת..."
         </label>
       </fieldset>
@@ -97,10 +102,10 @@ export default function TopicsForm() {
         >
           {pending ? "מחפשים חומר ויוצרים... ⏳" : "✨ צרו לי רילס"}
         </button>
-        {count < 6 && !pending && (
+        {shown < 6 && !pending && (
           <button
             type="button"
-            onClick={() => setCount((c) => c + 1)}
+            onClick={() => setCount(shown + 1)}
             className="w-fit border border-line px-5 py-2 font-mono text-muted transition hover:border-mint"
           >
             ➕ עוד נושא
